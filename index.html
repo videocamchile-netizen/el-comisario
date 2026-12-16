@@ -2693,7 +2693,7 @@
             function mostrarEnVivo(videoId, tituloTexto, descTexto) {
                 if (!seccion) return;
                 // Si el usuario ya cerró el video antes, no lo mostramos automáticamente
-                if (localStorage.getItem('live_cerrado') === 'true') {
+                if (localStorage.getItem('live_cerrado') === videoId) {
                     actualizarIndicador(true);
                     liveActivo = true;
                     videoIdActual = videoId;
@@ -2734,7 +2734,7 @@
                 if (!seccion) return;
                 seccion.classList.add('ocultando');
                 // Guardar en localStorage que el usuario cerró el video
-                localStorage.setItem('live_cerrado', 'true');
+                localStorage.setItem('live_cerrado', videoIdActual || 'true');
                 // También desactivar el flag del panel para que no reaparezca
                 localStorage.setItem('elcomisario_live_activo', 'false');
                 setTimeout(function() {
@@ -2754,79 +2754,18 @@
             // DETECCIÓN AUTOMÁTICA DE LIVE VÍA API PÚBLICA
             // ========================================================
             function verificarLiveAutomatico() {
-                var url = 'https://www.youtube.com/channel/' + CHANNEL_ID + '/live';
-                
-                fetch(url, { method: 'HEAD', mode: 'no-cors' })
-                    .then(function(response) {
-                        verificarLiveConAPI();
-                    })
-                    .catch(function() {
-                        verificarLiveConAPI();
-                    });
-            }
-            
-            // ========================================================
-            // VERIFICAR CON API PÚBLICA DE YOUTUBE
-            // ========================================================
-            function verificarLiveConAPI() {
-                var url = 'https://www.youtube.com/oembed?url=https://www.youtube.com/channel/' + CHANNEL_ID + '/live&format=json';
-                
-                fetch(url)
+                // Consulta al backend (Apps Script), que sí puede leer YouTube sin bloqueos CORS
+                fetch(BACKEND_URL + '?action=live')
                     .then(function(r) { return r.json(); })
                     .then(function(data) {
-                        if (data && data.title && data.author_name) {
-                            var videoUrl = data.url || '';
-                            var match = videoUrl.match(/watch\?v=([^&]+)/);
-                            if (match && match[1]) {
-                                mostrarEnVivo(match[1], '🔴 ' + data.title, 'Estamos al aire. Acompáñanos en este nuevo programa de El Comisario.');
-                            } else {
-                                actualizarIndicador(false);
-                            }
+                        if (data && data.live && data.videoId) {
+                            mostrarEnVivo(data.videoId, '🔴 ' + (data.title || 'El Comisario en vivo'), 'Estamos al aire. Acompáñanos en este nuevo programa de El Comisario.');
                         } else {
                             actualizarIndicador(false);
+                            liveActivo = false;
                         }
                     })
-                    .catch(function() {
-                        verificarLiveConRSS();
-                    });
-            }
-            
-            // ========================================================
-            // VERIFICAR CON RSS (FALLBACK)
-            // ========================================================
-            function verificarLiveConRSS() {
-                var url = 'https://www.youtube.com/feeds/videos.xml?channel_id=' + CHANNEL_ID;
-                
-                fetch(url)
-                    .then(function(r) { return r.text(); })
-                    .then(function(xmlText) {
-                        var parser = new DOMParser();
-                        var xml = parser.parseFromString(xmlText, 'text/xml');
-                        var entries = xml.querySelectorAll('entry');
-                        
-                        var liveEncontrado = false;
-                        entries.forEach(function(entry) {
-                            var title = entry.querySelector('title')?.textContent || '';
-                            var link = entry.querySelector('link')?.getAttribute('href') || '';
-                            
-                            if (title.toLowerCase().indexOf('en vivo') !== -1 || 
-                                title.toLowerCase().indexOf('live') !== -1 ||
-                                title.toLowerCase().indexOf('estreno') !== -1) {
-                                var match = link.match(/watch\?v=([^&]+)/);
-                                if (match && match[1]) {
-                                    mostrarEnVivo(match[1], '🔴 ' + title, 'Estamos al aire. Acompáñanos en este nuevo programa de El Comisario.');
-                                    liveEncontrado = true;
-                                }
-                            }
-                        });
-                        
-                        if (!liveEncontrado) {
-                            actualizarIndicador(false);
-                        }
-                    })
-                    .catch(function() {
-                        actualizarIndicador(false);
-                    });
+                    .catch(function() { actualizarIndicador(false); });
             }
             
             // ========================================================
