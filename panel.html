@@ -316,13 +316,9 @@
         // ========================================================
         // CONFIGURACIÓN
         // ========================================================
-        var USUARIOS = {
-            'cristian': 'clave456@',
-            'carlos': 'clave123@'
-        };
-        
         var BACKEND_URL = 'https://script.google.com/macros/s/AKfycbxR97YsEPrSlhZERj2jFGKrg8YqUFl7TueffdOLaj9BTwfaBd8khUFvIegsuMXlk7cw/exec';
-        var BROADCAST_SECRET = 'picocaballo2026'; // debe ser igual al valor guardado en Propiedades del Script (BROADCAST_SECRET)
+        // La clave del panel NO está en este archivo: se valida en el backend (Propiedades del Script > BROADCAST_SECRET).
+        function claveSesion() { return sessionStorage.getItem('panelClave') || ''; }
         
         // ========================================================
         // LOGIN
@@ -351,16 +347,28 @@
                     return;
                 }
                 
-                if (USUARIOS[usuario] && USUARIOS[usuario] === clave) {
-                    errorLogin.textContent = '';
-                    sessionStorage.setItem('panelSesion', 'activa');
-                    sessionStorage.setItem('panelUsuario', usuario);
-                    loginBox.style.display = 'none';
-                    panelInterno.style.display = 'block';
-                    cargarSuscriptores();
-                } else {
-                    errorLogin.textContent = '❌ Usuario o contraseña incorrectos.';
-                }
+                btnIngresar.disabled = true;
+                fetch(BACKEND_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain' },
+                    body: JSON.stringify({ action: 'auth', secret: clave })
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(d) {
+                    if (d && d.ok) {
+                        errorLogin.textContent = '';
+                        sessionStorage.setItem('panelSesion', 'activa');
+                        sessionStorage.setItem('panelUsuario', usuario);
+                        sessionStorage.setItem('panelClave', clave);
+                        loginBox.style.display = 'none';
+                        panelInterno.style.display = 'block';
+                        cargarSuscriptores();
+                    } else {
+                        errorLogin.textContent = '❌ Usuario o contraseña incorrectos.';
+                    }
+                })
+                .catch(function() { errorLogin.textContent = '⚠️ No se pudo verificar. Intenta de nuevo.'; })
+                .finally(function() { btnIngresar.disabled = false; });
             });
             
             inputClave.addEventListener('keydown', function(e) {
@@ -373,6 +381,7 @@
             btnCerrar.addEventListener('click', function() {
                 sessionStorage.removeItem('panelSesion');
                 sessionStorage.removeItem('panelUsuario');
+                sessionStorage.removeItem('panelClave');
                 loginBox.style.display = 'block';
                 panelInterno.style.display = 'none';
                 inputUsuario.value = '';
@@ -460,7 +469,7 @@
                 fetch(BACKEND_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain' },
-                    body: JSON.stringify({ action: 'broadcast', secret: BROADCAST_SECRET })
+                    body: JSON.stringify({ action: 'broadcast', secret: claveSesion() })
                 })
                 .then(function(r) { return r.json(); })
                 .then(function(d) {
